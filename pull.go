@@ -129,35 +129,6 @@ func pullRepository(result *pullResult, run func(...string) (string, error)) str
 	}
 
 	result.branch = strings.TrimPrefix(result.branch, "refs/heads/")
-	headRef := "refs/remotes/" + result.remote + "/HEAD"
-
-	branch, err := run("symbolic-ref", headRef)
-	if err != nil {
-		_, err = run("remote", "set-head", result.remote, "-a")
-		if err != nil {
-			return err.Error()
-		}
-
-		branch, err = run("symbolic-ref", headRef)
-		if err != nil {
-			return err.Error()
-		}
-	}
-
-	branch = strings.TrimPrefix(branch, "refs/remotes/"+result.remote+"/")
-	if branch == "" {
-		return ErrNoUpstreamBranch.Error()
-	}
-
-	if result.branch != branch {
-		result.status = pullSkipped
-
-		return fmt.Sprintf(
-			"Skipped: branch %s is not the default branch %s.",
-			result.branch,
-			branch,
-		)
-	}
 
 	output, err = run("status", "--porcelain", "--untracked-files=all", "--ignored=no")
 	if err != nil {
@@ -170,7 +141,42 @@ func pullRepository(result *pullResult, run func(...string) (string, error)) str
 		return "Skipped: repository has local changes or untracked files."
 	}
 
+	branch, err := remoteDefaultBranch(result.remote, run)
+	if err != nil {
+		return err.Error()
+	}
+
+	if result.branch != branch {
+		result.status = pullSkipped
+
+		return fmt.Sprintf(
+			"Skipped: branch %s is not the default branch %s.",
+			result.branch,
+			branch,
+		)
+	}
+
 	return pullDefaultBranch(result, branch, run)
+}
+
+func remoteDefaultBranch(remote string, run func(...string) (string, error)) (string, error) {
+	output, err := run("ls-remote", "--symref", "--", remote, "HEAD")
+	if err != nil {
+		return "", err
+	}
+
+	for line := range strings.SplitSeq(output, "\n") {
+		ref, name, _ := strings.Cut(line, "\t")
+		if name != "HEAD" {
+			continue
+		}
+
+		if branch, ok := strings.CutPrefix(ref, "ref: refs/heads/"); ok && branch != "" {
+			return branch, nil
+		}
+	}
+
+	return "", ErrNoUpstreamBranch
 }
 
 func pullDefaultBranch(
