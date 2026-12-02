@@ -71,6 +71,54 @@ func TestPullUpdatesAndCapturesOutput(t *testing.T) {
 	}
 }
 
+func TestPullTracksRemoteDefaultAfterItChanges(t *testing.T) {
+	for _, scenario := range []struct {
+		branch string
+		status pullStatus
+	}{
+		{branch: "main", status: pullSkipped},
+		{branch: "trunk", status: pullSucceeded},
+	} {
+		t.Run(scenario.branch, func(t *testing.T) {
+			source, checkout := pullTestCheckout(t)
+			cleanupTestGit(t, source, "branch", "trunk")
+			cleanupTestGit(t, checkout, "fetch", "origin")
+
+			if scenario.branch == "trunk" {
+				cleanupTestGit(t, checkout, "checkout", "--track", "origin/trunk")
+			}
+
+			before := cleanupTestGit(t, checkout, "rev-parse", "HEAD")
+			cleanupTestGit(t, source, "commit", "--allow-empty", "-m", "Advance main")
+			cleanupTestGit(t, source, "checkout", "trunk")
+			cleanupTestGit(t, source, "commit", "--allow-empty", "-m", "Advance trunk")
+
+			if got := cleanupTestGit(
+				t,
+				checkout,
+				"symbolic-ref",
+				"refs/remotes/origin/HEAD",
+			); got != "refs/remotes/origin/main" {
+				t.Fatalf("fixture does not have a stale default branch: %s", got)
+			}
+
+			result := pullRepo(t.Context(), checkout)
+			if result.status != scenario.status {
+				t.Errorf("expected %s on %s: %+v", scenario.status, scenario.branch, result)
+			}
+
+			want := before
+			if scenario.status == pullSucceeded {
+				want = cleanupTestGit(t, source, "rev-parse", "refs/heads/trunk")
+			}
+
+			if got := cleanupTestGit(t, checkout, "rev-parse", "HEAD"); got != want {
+				t.Errorf("checkout HEAD = %s, want %s", got, want)
+			}
+		})
+	}
+}
+
 func TestPullKeepsGitTraceOutOfParsedOutput(t *testing.T) {
 	source, checkout := pullTestCheckout(t)
 	cleanupTestGit(t, source, "commit", "--allow-empty", "-m", "Advance traced remote")
@@ -251,7 +299,7 @@ func TestPullErrorsAndCanceledContext(t *testing.T) {
 	cleanupTestGit(t, repo, "config", "branch.main.merge", "refs/heads/main")
 
 	result = pullRepo(t.Context(), repo)
-	if result.status != pullFailed || !strings.Contains(result.detail, "$ git pull") {
+	if result.status != pullFailed || !strings.Contains(result.detail, "$ git ls-remote") {
 		t.Fatalf("%+v", result)
 	}
 
