@@ -30,5 +30,5 @@ jobs:
           install-only: true
       - run: make lint test
       - name: Check for vulnerabilities
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - run: go build -trimpath -o /tmp/git-tools .
