@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/charmbracelet/colorprofile"
@@ -83,10 +82,10 @@ func handleCleanupCmd(ctx context.Context, args []string) error {
 
 	dir := "."
 	if flags.NArg() == 1 {
-		dir = os.ExpandEnv(flags.Arg(0))
+		dir = flags.Arg(0)
 	}
 
-	dir, err = filepath.Abs(dir)
+	dir, err = resolveScanDirectory(dir)
 	if err != nil {
 		return fmt.Errorf("resolve cleanup directory: %w", err)
 	}

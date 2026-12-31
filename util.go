@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,6 +24,53 @@ func gitCheckoutEnv(env []string) []string {
 			return false
 		}
 	})
+}
+
+var errEmptyScanDirectory = errors.New("directory and its environment variables must not be empty")
+
+func defaultReposDir() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve home directory: %w", err)
+	}
+
+	absolute, err := filepath.Abs(filepath.Join(home, "repos"))
+	if err != nil {
+		return "", fmt.Errorf("resolve default repository directory: %w", err)
+	}
+
+	return absolute, nil
+}
+
+func resolveScanDirectory(dir string) (string, error) {
+	emptyVariable := false
+
+	// A quoted directory name can contain literal dollar signs. Only expand
+	// variables when the supplied path does not already exist.
+	if strings.Contains(dir, "$") {
+		_, err := os.Lstat(dir)
+		if os.IsNotExist(err) {
+			dir = os.Expand(dir, func(name string) string {
+				value := os.Getenv(name)
+				if value == "" {
+					emptyVariable = true
+				}
+
+				return value
+			})
+		}
+	}
+
+	if dir == "" || emptyVariable {
+		return "", errEmptyScanDirectory
+	}
+
+	absolute, err := filepath.Abs(dir)
+	if err != nil {
+		return "", fmt.Errorf("resolve absolute path: %w", err)
+	}
+
+	return absolute, nil
 }
 
 // findGitRepos recursively discovers repositories without entering their Git metadata.

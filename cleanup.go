@@ -83,12 +83,7 @@ func cleanupDefaultDir(ctx context.Context, cwd string) (string, error) {
 		return root, err
 	}
 
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("resolve home directory: %w", err)
-	}
-
-	return filepath.Join(home, "repos"), nil
+	return defaultReposDir()
 }
 
 func cleanupRepos(ctx context.Context, dir string) ([]string, bool, error) {

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
@@ -38,12 +37,13 @@ func handlePullCmd(ctx context.Context, args []string) error {
 		return errInvalidThreads
 	}
 
-	dir := "$HOME/repos"
+	var dir string
 	if flags.NArg() == 1 {
-		dir = flags.Arg(0)
+		dir, err = resolveScanDirectory(flags.Arg(0))
+	} else {
+		dir, err = defaultReposDir()
 	}
 
-	dir, err = filepath.Abs(os.ExpandEnv(dir))
 	if err != nil {
 		return fmt.Errorf("resolve pull directory: %w", err)
 	}
