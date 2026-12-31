@@ -312,6 +312,36 @@ func TestPullErrorsAndCanceledContext(t *testing.T) {
 	}
 }
 
+func TestPullSkipsLocalWorkBeforeRequiringRemote(t *testing.T) {
+	for _, scenario := range []string{"untracked", "modified", "detached"} {
+		t.Run(scenario, func(t *testing.T) {
+			repo := cleanupTestRepo(t)
+			reason := "local changes"
+
+			if scenario == "detached" {
+				cleanupTestGit(t, repo, "switch", "--detach")
+
+				reason = "detached HEAD"
+			} else {
+				name := "notes.txt"
+				if scenario == "modified" {
+					name = "file.txt"
+				}
+
+				err := os.WriteFile(filepath.Join(repo, name), []byte("local work\n"), 0o600)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			result := pullRepo(t.Context(), repo)
+			if result.status != pullSkipped || !strings.Contains(result.detail, reason) {
+				t.Errorf("expected a skip for %s, got %+v", scenario, result)
+			}
+		})
+	}
+}
+
 func TestPullSessionBoundsWorkersAndCancels(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"one", "two", "three"} {

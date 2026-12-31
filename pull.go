@@ -105,10 +105,6 @@ func pullRepository(result *pullResult, run func(...string) (string, error)) str
 		return err.Error()
 	}
 
-	if output == "" {
-		return ErrNoRemoteFound.Error()
-	}
-
 	remotes := strings.Split(output, "\n")
 
 	result.remote = remotes[0]
@@ -139,6 +135,10 @@ func pullRepository(result *pullResult, run func(...string) (string, error)) str
 		result.status = pullSkipped
 
 		return "Skipped: repository has local changes or untracked files."
+	}
+
+	if result.remote == "" {
+		return ErrNoRemoteFound.Error()
 	}
 
 	branch, err := remoteDefaultBranch(result.remote, run)
