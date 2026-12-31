@@ -195,6 +195,25 @@ func cleanupRepoIdentity(ctx context.Context, repo string) (string, error) {
 	return identity, nil
 }
 
+func cleanupMainPath(ctx context.Context, repo, listed string) (string, error) {
+	if listed == repo {
+		return repo, nil
+	}
+
+	gitDir, err := cleanupGit(ctx, repo, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return "", err
+	}
+
+	// With --separate-git-dir, Git lists the metadata directory as the
+	// main worktree. A linked checkout has its own distinct Git directory.
+	if listed == gitDir {
+		return repo, nil
+	}
+
+	return listed, nil
+}
+
 func cleanupEntriesForRepo(ctx context.Context, repo string) ([]cleanupEntry, error) {
 	base, err := cleanupGit(ctx, repo, "symbolic-ref", "refs/remotes/origin/HEAD")
 	if err != nil {
@@ -220,7 +239,12 @@ func cleanupEntriesForRepo(ctx context.Context, repo string) ([]cleanupEntry, er
 
 	entries := parseCleanupWorktrees(output, repo, base)
 	if len(entries) > 0 {
-		repo = entries[0].path
+		repo, err = cleanupMainPath(ctx, repo, entries[0].path)
+		if err != nil {
+			return nil, err
+		}
+
+		entries[0].path = repo
 		for index := range entries {
 			entries[index].repo = repo
 		}

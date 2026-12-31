@@ -3,8 +3,37 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestCleanupSeparateGitDirUsesSelectedWorktree(t *testing.T) {
+	repo := cleanupTestRepo(t)
+	metadata := filepath.Join(t.TempDir(), "metadata")
+	cleanupTestGit(t, repo, "init", "--separate-git-dir", metadata)
+	cleanupTestGit(t, repo, "branch", "topic")
+
+	err := os.WriteFile(filepath.Join(repo, "file.txt"), []byte("local change\n"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := loadCleanupEntries(t.Context(), repo)
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("entries = %+v, error = %v", entries, err)
+	}
+
+	root := cleanupTestGit(t, repo, "rev-parse", "--show-toplevel")
+	if entries[0].path != root || entries[0].blocked != cleanupMainWorktree ||
+		entries[1].repo != root {
+		t.Errorf("expected selected worktree %q, got %+v", root, entries)
+	}
+
+	preview := cleanupPreview(t.Context(), entries[0])
+	if !strings.Contains(preview, "+local change") {
+		t.Errorf("missing worktree diff: %s", preview)
+	}
+}
 
 func TestCleanupPreservesRepositoryPathWhitespace(t *testing.T) {
 	for _, suffix := range []string{" ", "\t", "\n"} {
