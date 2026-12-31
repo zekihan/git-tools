@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"image/color"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -405,6 +407,36 @@ func TestCleanupIgnoresStaleRefreshDuringConfirmation(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCleanupFailedRefreshClearsStaleSelection(t *testing.T) {
+	entry := cleanupEntry{repo: "/repos/example", branch: "topic", head: "abc123"}
+	model := cleanupModel{
+		entries: []cleanupEntry{entry}, selected: map[cleanupEntry]bool{entry: true},
+		width: tuiInitialWidth, height: tuiInitialHeight, loading: true,
+		preview: "old diff",
+	}
+	updated, _ := model.Update(cleanupLoaded{err: os.ErrNotExist, notice: "Removed selected item."})
+
+	got := cleanupTestModel(t, updated)
+	if !errors.Is(got.loadErr, os.ErrNotExist) ||
+		!strings.Contains(got.notice, os.ErrNotExist.Error()) ||
+		!strings.Contains(got.notice, "Removed selected item.") {
+		t.Errorf("cleanup result or refresh error missing: %q", got.notice)
+	}
+
+	updated, cmd := got.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
+
+	got = cleanupTestModel(t, updated)
+	if cmd != nil || got.confirm || len(got.entries) != 0 || len(got.selected) != 0 ||
+		got.preview != "" {
+		t.Error("failed refresh left the stale selection available for deletion")
+	}
+
+	updated, _ = got.Update(cleanupLoaded{entries: []cleanupEntry{entry}})
+	if cleanupTestModel(t, updated).loadErr != nil {
+		t.Error("successful refresh retained the earlier error")
 	}
 }
 

@@ -47,10 +47,40 @@ func cleanupGit(ctx context.Context, dir string, args ...string) (string, error)
 	return output, nil
 }
 
-func cleanupDefaultDir(ctx context.Context, cwd string) (string, error) {
-	root, err := cleanupGit(ctx, cwd, "rev-parse", "--show-toplevel")
+func cleanupWorktreeRoot(ctx context.Context, dir string) (string, error) {
+	root, err := cleanupGit(ctx, dir, "rev-parse", "--show-toplevel")
 	if err == nil {
 		return root, nil
+	}
+
+	// Git uses 128 both outside a repository and when a checkout's metadata
+	// is unavailable. Do not broaden the scan if a checkout marker exists.
+	const gitFatalExit = 128
+
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != gitFatalExit {
+		return "", err
+	}
+
+	for {
+		_, statErr := os.Lstat(filepath.Join(dir, ".git"))
+		if !os.IsNotExist(statErr) {
+			return "", err
+		}
+
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", nil
+		}
+
+		dir = parent
+	}
+}
+
+func cleanupDefaultDir(ctx context.Context, cwd string) (string, error) {
+	root, err := cleanupWorktreeRoot(ctx, cwd)
+	if err != nil || root != "" {
+		return root, err
 	}
 
 	home, err := os.UserHomeDir()
@@ -62,8 +92,12 @@ func cleanupDefaultDir(ctx context.Context, cwd string) (string, error) {
 }
 
 func cleanupRepos(ctx context.Context, dir string) ([]string, bool, error) {
-	root, err := cleanupGit(ctx, dir, "rev-parse", "--show-toplevel")
-	if err == nil {
+	root, err := cleanupWorktreeRoot(ctx, dir)
+	if err != nil {
+		return nil, false, err
+	}
+
+	if root != "" {
 		return []string{root}, true, nil
 	}
 
