@@ -15,6 +15,8 @@ func TestRunWritesCompleteGlobalUsageToStdout(t *testing.T) {
 	}{
 		{name: "help flag", args: []string{"--help"}},
 		{name: "help command", args: []string{"help"}},
+		{name: "help for help", args: []string{"help", "help"}},
+		{name: "help command flag", args: []string{"help", "--help"}},
 		{name: "no command", code: 1},
 		{name: "unknown help topic", args: []string{"help", "missing"}, code: 1},
 		{name: "unknown command", args: []string{"missing"}, code: 1},
@@ -48,5 +50,23 @@ func TestRunWritesCompleteGlobalUsageToStdout(t *testing.T) {
 				t.Errorf("stderr = %q, want %q", got, test.diagnostic)
 			}
 		})
+	}
+}
+
+func TestRunVersionHelp(t *testing.T) {
+	for _, args := range [][]string{{"help", "version"}, {"version", "--help"}, {"version", "-h"}} {
+		var stdout, stderr bytes.Buffer
+
+		code := run(args, &stdout, &stderr)
+		if code != 0 || !strings.HasPrefix(stdout.String(), "Usage: git-tools version\n") ||
+			stderr.Len() != 0 {
+			t.Errorf(
+				"%v: exit %d, stdout = %q, stderr = %q",
+				args,
+				code,
+				stdout.String(),
+				stderr.String(),
+			)
+		}
 	}
 }

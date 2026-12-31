@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -8,6 +9,50 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestCleanupDiscoveryReportsUnavailableGit(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PATH", t.TempDir())
+
+	got, err := cleanupDefaultDir(t.Context(), dir)
+	if got != "" || !errors.Is(err, exec.ErrNotFound) {
+		t.Errorf("missing Git selected default directory %q, error = %v", got, err)
+	}
+
+	entries, err := loadCleanupEntries(t.Context(), dir)
+	if len(entries) != 0 || !errors.Is(err, exec.ErrNotFound) {
+		t.Errorf("missing Git returned entries %v, error = %v", entries, err)
+	}
+}
+
+func TestCleanupDefaultDirReportsCanceledDiscovery(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	got, err := cleanupDefaultDir(ctx, t.TempDir())
+	if got != "" || !errors.Is(err, context.Canceled) {
+		t.Errorf("canceled discovery selected %q, error = %v", got, err)
+	}
+}
+
+func TestCleanupDiscoveryReportsMissingGitDirectory(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	repo := cleanupTestRepo(t)
+	metadata := filepath.Join(t.TempDir(), "metadata")
+	cleanupTestGit(t, repo, "init", "--separate-git-dir", metadata)
+
+	err := os.Rename(metadata, metadata+"-moved")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := cleanupDefaultDir(t.Context(), repo)
+	if got != "" || err == nil || !strings.Contains(err.Error(), "rev-parse") {
+		t.Errorf("unavailable checkout selected %q, error = %v", got, err)
+	}
+}
 
 func TestCleanupIgnoresInheritedCommonDirectory(t *testing.T) {
 	repo := cleanupTestRepo(t)

@@ -1,12 +1,71 @@
 package main
 
 import (
+	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 )
+
+func TestScanDirectoryPreservesLiteralPath(t *testing.T) {
+	root := t.TempDir()
+	plain := filepath.Join(root, "team")
+	literal := plain + "$ARCHIVE"
+
+	for _, dir := range []string{plain, literal} {
+		err := os.Mkdir(dir, 0o700)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Setenv("ARCHIVE", "")
+	t.Setenv("CHECKOUTS", root)
+
+	got, err := resolveScanDirectory(literal)
+	if err != nil || got != literal {
+		t.Errorf("literal directory = %q, %v; want %q", got, err, literal)
+	}
+
+	got, err = resolveScanDirectory(filepath.Join("$CHECKOUTS", "team"))
+	if err != nil || got != plain {
+		t.Errorf("expanded directory = %q, %v; want %q", got, err, plain)
+	}
+
+	for _, arg := range []string{"", "$ARCHIVE", plain + "${ARCHIVE}"} {
+		got, err = resolveScanDirectory(arg)
+		if err == nil || got != "" {
+			t.Errorf("empty directory or variable %q resolved to %q, %v", arg, got, err)
+		}
+	}
+}
+
+func TestPullRequiresHomeForDefaultDirectory(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
+
+	input, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+
+	previous := os.Stdin
+	os.Stdin = input
+
+	t.Cleanup(func() { os.Stdin = previous })
+
+	var stderr bytes.Buffer
+
+	if code := run([]string{"pull"}, io.Discard, &stderr); code == 0 ||
+		!strings.Contains(stderr.String(), "home directory") {
+		t.Errorf("default pull with no home: exit %d, stderr = %q", code, stderr.String())
+	}
+}
 
 func TestDiscoverNestedRepositoriesConsistently(t *testing.T) {
 	root := t.TempDir()

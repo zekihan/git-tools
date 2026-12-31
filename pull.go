@@ -87,7 +87,7 @@ func pullRepo(ctx context.Context, dir string, env ...string) pullResult {
 	result.detail = pullRepository(&result, run)
 
 	result.elapsed = time.Since(started)
-	if transcript.Len() == commandOutputLimit {
+	if transcript.truncated {
 		result.detail = "[output truncated]\n" + result.detail
 	}
 
@@ -103,10 +103,6 @@ func pullRepository(result *pullResult, run func(...string) (string, error)) str
 	output, err := run("remote")
 	if err != nil {
 		return err.Error()
-	}
-
-	if output == "" {
-		return ErrNoRemoteFound.Error()
 	}
 
 	remotes := strings.Split(output, "\n")
@@ -139,6 +135,10 @@ func pullRepository(result *pullResult, run func(...string) (string, error)) str
 		result.status = pullSkipped
 
 		return "Skipped: repository has local changes or untracked files."
+	}
+
+	if result.remote == "" {
+		return ErrNoRemoteFound.Error()
 	}
 
 	branch, err := remoteDefaultBranch(result.remote, run)

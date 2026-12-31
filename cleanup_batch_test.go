@@ -19,7 +19,7 @@ func TestCleanupMultiSelection(t *testing.T) {
 		{branch: "main", head: "3", blocked: cleanupMainWorktree},
 		{blocked: "unavailable"},
 	}
-	model := cleanupModel{entries: entries}
+	model := cleanupModel{entries: entries, width: tuiInitialWidth, height: tuiInitialHeight}
 	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 
 	marked := cleanupTestModel(t, updated)
@@ -75,6 +75,8 @@ func TestCleanupBatchConfirmationAndDeletion(t *testing.T) {
 
 	model := cleanupModel{
 		ctx:      t.Context(),
+		width:    tuiInitialWidth,
+		height:   tuiInitialHeight,
 		dir:      repo,
 		entries:  entries,
 		selected: make(map[cleanupEntry]bool),
@@ -140,7 +142,10 @@ func TestCleanupForceConfirmationRejectsNewWorktreeRisk(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			model := cleanupModel{ctx: t.Context(), dir: repo, entries: entries}
+			model := cleanupModel{
+				ctx: t.Context(), dir: repo, entries: entries,
+				width: tuiInitialWidth, height: tuiInitialHeight,
+			}
 			model = model.toggleSelection(true)
 			updated, _ := model.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
 

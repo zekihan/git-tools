@@ -47,23 +47,52 @@ func cleanupGit(ctx context.Context, dir string, args ...string) (string, error)
 	return output, nil
 }
 
-func cleanupDefaultDir(ctx context.Context, cwd string) (string, error) {
-	root, err := cleanupGit(ctx, cwd, "rev-parse", "--show-toplevel")
+func cleanupWorktreeRoot(ctx context.Context, dir string) (string, error) {
+	root, err := cleanupGit(ctx, dir, "rev-parse", "--show-toplevel")
 	if err == nil {
 		return root, nil
 	}
 
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("resolve home directory: %w", err)
+	// Git uses 128 both outside a repository and when a checkout's metadata
+	// is unavailable. Do not broaden the scan if a checkout marker exists.
+	const gitFatalExit = 128
+
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != gitFatalExit {
+		return "", err
 	}
 
-	return filepath.Join(home, "repos"), nil
+	for {
+		_, statErr := os.Lstat(filepath.Join(dir, ".git"))
+		if !os.IsNotExist(statErr) {
+			return "", err
+		}
+
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", nil
+		}
+
+		dir = parent
+	}
+}
+
+func cleanupDefaultDir(ctx context.Context, cwd string) (string, error) {
+	root, err := cleanupWorktreeRoot(ctx, cwd)
+	if err != nil || root != "" {
+		return root, err
+	}
+
+	return defaultReposDir()
 }
 
 func cleanupRepos(ctx context.Context, dir string) ([]string, bool, error) {
-	root, err := cleanupGit(ctx, dir, "rev-parse", "--show-toplevel")
-	if err == nil {
+	root, err := cleanupWorktreeRoot(ctx, dir)
+	if err != nil {
+		return nil, false, err
+	}
+
+	if root != "" {
 		return []string{root}, true, nil
 	}
 
@@ -195,6 +224,25 @@ func cleanupRepoIdentity(ctx context.Context, repo string) (string, error) {
 	return identity, nil
 }
 
+func cleanupMainPath(ctx context.Context, repo, listed string) (string, error) {
+	if listed == repo {
+		return repo, nil
+	}
+
+	gitDir, err := cleanupGit(ctx, repo, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return "", err
+	}
+
+	// With --separate-git-dir, Git lists the metadata directory as the
+	// main worktree. A linked checkout has its own distinct Git directory.
+	if listed == gitDir {
+		return repo, nil
+	}
+
+	return listed, nil
+}
+
 func cleanupEntriesForRepo(ctx context.Context, repo string) ([]cleanupEntry, error) {
 	base, err := cleanupGit(ctx, repo, "symbolic-ref", "refs/remotes/origin/HEAD")
 	if err != nil {
@@ -220,7 +268,12 @@ func cleanupEntriesForRepo(ctx context.Context, repo string) ([]cleanupEntry, er
 
 	entries := parseCleanupWorktrees(output, repo, base)
 	if len(entries) > 0 {
-		repo = entries[0].path
+		repo, err = cleanupMainPath(ctx, repo, entries[0].path)
+		if err != nil {
+			return nil, err
+		}
+
+		entries[0].path = repo
 		for index := range entries {
 			entries[index].repo = repo
 		}
@@ -312,7 +365,7 @@ func cleanupDiff(ctx context.Context, dir string, args ...string) (string, error
 	}
 
 	result := output.String()
-	if output.Len() == commandOutputLimit {
+	if output.truncated {
 		result += "\n[preview truncated]"
 	}
 
@@ -351,10 +404,8 @@ func cleanupPreview(ctx context.Context, entry cleanupEntry) string {
 		"--",
 	)
 	if err != nil {
-		return err.Error()
-	}
-
-	if diff == "" {
+		diff = err.Error()
+	} else if diff == "" {
 		diff = "No committed changes."
 	}
 
@@ -369,8 +420,9 @@ func cleanupPreview(ctx context.Context, entry cleanupEntry) string {
 			ctx,
 			entry.path,
 			"status",
-			"--short",
+			"--porcelain",
 			"--untracked-files=all",
+			"--ignored=matching",
 		)
 		if statusErr != nil {
 			return preview + "\n\n" + statusErr.Error()
@@ -394,7 +446,7 @@ func cleanupPreview(ctx context.Context, entry cleanupEntry) string {
 				local = localErr.Error()
 			}
 
-			preview += "\n\nLocal changes (including untracked):\n" + status + "\n" + local
+			preview += "\n\nLocal changes (including untracked and ignored):\n" + status + "\n" + local
 		}
 	}
 

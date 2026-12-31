@@ -113,6 +113,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 	case "version":
+		if len(args) > 1 && (args[1] == "-h" || args[1] == "--help") {
+			printVersionHelpTo(stdout)
+
+			return 0
+		}
+
 		printVersionTo(stdout)
 	case "help":
 		// Allow "help <command>" for specific help.
@@ -131,6 +137,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 			printCloneHelpTo(stdout)
 		case "repopath":
 			printRepopathHelpTo(stdout)
+		case "version":
+			printVersionHelpTo(stdout)
+		case "help", "-h", "--help":
+			flags.Usage()
 		default:
 			fmt.Fprintf(stdout, "Unknown command: %s\n\n", args[1])
 			flags.Usage()

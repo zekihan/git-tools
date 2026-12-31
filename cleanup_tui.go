@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/charmbracelet/colorprofile"
@@ -38,6 +37,7 @@ type cleanupRiskMsg struct {
 //nolint:containedctx // Bubble Tea commands need the command lifetime context.
 type cleanupModel struct {
 	ctx             context.Context
+	loadErr         error
 	selected        map[cleanupEntry]bool
 	reviewedRisks   map[cleanupEntry][]string
 	pendingBatch    []cleanupEntry
@@ -82,10 +82,10 @@ func handleCleanupCmd(ctx context.Context, args []string) error {
 
 	dir := "."
 	if flags.NArg() == 1 {
-		dir = os.ExpandEnv(flags.Arg(0))
+		dir = flags.Arg(0)
 	}
 
-	dir, err = filepath.Abs(dir)
+	dir, err = resolveScanDirectory(dir)
 	if err != nil {
 		return fmt.Errorf("resolve cleanup directory: %w", err)
 	}
@@ -113,9 +113,13 @@ func handleCleanupCmd(ctx context.Context, args []string) error {
 		noColor:         noColor,
 	}
 
-	_, err = tea.NewProgram(model, tea.WithContext(ctx), tea.WithColorProfile(profile)).Run()
+	final, err := tea.NewProgram(model, tea.WithContext(ctx), tea.WithColorProfile(profile)).Run()
 	if err != nil {
 		return fmt.Errorf("run cleanup: %w", err)
+	}
+
+	if result, ok := final.(cleanupModel); ok {
+		return result.loadErr
 	}
 
 	return nil
@@ -167,6 +171,14 @@ func (model cleanupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		if model.busy {
+			return model, nil
+		}
+
+		if cleanupNeedsResize(&model) {
+			if key == "q" || key == "esc" {
+				return model, tea.Quit
+			}
+
 			return model, nil
 		}
 
@@ -232,6 +244,12 @@ func (model cleanupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "d", "b":
 			if len(model.entries) > 0 && !model.loading {
 				model.pendingBatch = model.cleanupSelection()
+				if len(model.pendingBatch) == 0 {
+					model.notice = model.entries[model.cursor].blocked
+
+					return model, nil
+				}
+
 				model.pending = model.pendingBatch[0]
 				model.both, model.confirm, model.offset = key == "b", true, 0
 			}
@@ -343,19 +361,30 @@ func (model cleanupModel) action() string {
 		actions := make([]string, 0, len(model.pendingBatch))
 
 		for _, entry := range model.pendingBatch {
-			single := cleanupModel{pending: entry, both: model.both}
-			actions = append(actions, entry.repo+" / "+single.action())
+			actions = append(actions, entry.repo+" / "+entry.action(model.both))
 		}
 
 		return fmt.Sprintf("%d selected items:\n%s", len(actions), strings.Join(actions, "\n"))
 	}
 
-	entry := model.pending
+	action := model.pending.action(model.both)
+	if model.pending.scope != "" && model.pending.path == "" {
+		return model.pending.repo + " / " + action
+	}
+
+	return action
+}
+
+func (entry *cleanupEntry) action(both bool) string {
 	if entry.path == "" {
 		return "delete branch " + entry.branch
 	}
 
-	if model.both {
+	if entry.branch == "" {
+		return "remove worktree " + entry.path + " (detached HEAD)"
+	}
+
+	if both {
 		return "remove worktree " + entry.path + " and delete branch " + entry.branch
 	}
 
@@ -370,6 +399,8 @@ func (model cleanupModel) loaded(msg cleanupLoaded) (tea.Model, tea.Cmd) {
 
 	model.confirm, model.forceConfirm, model.reviewedRisks = false, false, nil
 	model.loading, model.busy = false, false
+	model.selected, model.pendingBatch = nil, nil
+	model.loadErr = msg.err
 
 	model.notice = msg.notice
 	if msg.dir != "" {
@@ -377,12 +408,18 @@ func (model cleanupModel) loaded(msg cleanupLoaded) (tea.Model, tea.Cmd) {
 	}
 
 	if msg.err != nil {
-		model.notice = msg.err.Error()
+		model.entries = nil
+		model.cursor, model.offset, model.preview = 0, 0, ""
+
+		if msg.notice == "" {
+			model.notice = msg.err.Error()
+		} else {
+			model.notice = fmt.Sprintf("%s Reload failed: %v", msg.notice, msg.err)
+		}
 
 		return model, nil
 	}
 
-	model.selected, model.pendingBatch = nil, nil
 	model.entries = msg.entries
 	model.cursor = max(0, min(model.cursor, len(model.entries)-1))
 	model.offset, model.preview = 0, "Loading preview..."
