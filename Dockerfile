@@ -3,7 +3,7 @@ ARG RUNTIME_IMAGE=alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e09018915
 FROM ${GO_IMAGE} AS build
 ARG TARGETOS
 ARG TARGETARCH
-ARG VERSION=2.1.0
+ARG VERSION=2.1.1
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
