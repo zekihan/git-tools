@@ -376,7 +376,7 @@ func TestCleanupIgnoresStaleRefreshDuringConfirmation(t *testing.T) {
 			older := model.generation
 			updated, _ = model.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
 			model = cleanupTestModel(t, updated)
-			entry := cleanupEntry{branch: "reviewed"}
+			entry := cleanupEntry{branch: "reviewed", head: "abc123"}
 			updated, _ = model.Update(
 				cleanupLoaded{generation: model.generation, entries: []cleanupEntry{entry}},
 			)

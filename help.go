@@ -114,7 +114,7 @@ func printCleanupHelpTo(out io.Writer) {
 	)
 	fmt.Fprintln(
 		out,
-		"Scans exclude repositories with Git metadata or worktrees outside the scan root.",
+		"Scans exclude repositories with shared Git metadata outside the scan root.",
 	)
 	fmt.Fprintln(out, "Select such a repository directly to review its cleanup candidates.")
 	fmt.Fprintln(
@@ -136,7 +136,11 @@ func printCleanupHelpTo(out io.Writer) {
 		"b: remove worktrees and their branches. d/b act on marked items, or the current item.",
 	)
 	fmt.Fprintln(out,
-		"Dirty, locked, default, unmerged, or external worktrees require a second y confirmation.",
+		"Dirty, locked, or external worktrees require a second y confirmation.",
+	)
+	fmt.Fprintln(
+		out,
+		"Deleting the default branch or losing unmerged commits also requires a second y.",
 	)
 	fmt.Fprintln(out,
 		"Git does not support removing the main worktree.",

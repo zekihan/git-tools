@@ -240,6 +240,12 @@ func (model cleanupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "d", "b":
 			if len(model.entries) > 0 && !model.loading {
 				model.pendingBatch = model.cleanupSelection()
+				if len(model.pendingBatch) == 0 {
+					model.notice = model.entries[model.cursor].blocked
+
+					return model, nil
+				}
+
 				model.pending = model.pendingBatch[0]
 				model.both, model.confirm, model.offset = key == "b", true, 0
 			}
@@ -351,19 +357,30 @@ func (model cleanupModel) action() string {
 		actions := make([]string, 0, len(model.pendingBatch))
 
 		for _, entry := range model.pendingBatch {
-			single := cleanupModel{pending: entry, both: model.both}
-			actions = append(actions, entry.repo+" / "+single.action())
+			actions = append(actions, entry.repo+" / "+entry.action(model.both))
 		}
 
 		return fmt.Sprintf("%d selected items:\n%s", len(actions), strings.Join(actions, "\n"))
 	}
 
-	entry := model.pending
+	action := model.pending.action(model.both)
+	if model.pending.scope != "" && model.pending.path == "" {
+		return model.pending.repo + " / " + action
+	}
+
+	return action
+}
+
+func (entry *cleanupEntry) action(both bool) string {
 	if entry.path == "" {
 		return "delete branch " + entry.branch
 	}
 
-	if model.both {
+	if entry.branch == "" {
+		return "remove worktree " + entry.path + " (detached HEAD)"
+	}
+
+	if both {
 		return "remove worktree " + entry.path + " and delete branch " + entry.branch
 	}
 

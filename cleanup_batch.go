@@ -57,11 +57,19 @@ func (model cleanupModel) cleanupSelection() []cleanupEntry {
 		}
 	}
 
-	if len(entries) == 0 {
+	if len(entries) == 0 && cleanupSelectable(model.entries[model.cursor]) {
 		entries = append(entries, model.entries[model.cursor])
 	}
 
 	return entries
+}
+
+func (entry *cleanupEntry) target() string {
+	if entry.branch == "" {
+		return entry.path
+	}
+
+	return entry.repo + " / " + entry.branch
 }
 
 //nolint:gocritic // Preserve compatibility with single-item confirmation snapshots.
@@ -90,7 +98,7 @@ func (model cleanupModel) checkRisks() tea.Cmd {
 			byEntry[entry] = found
 			for _, risk := range found {
 				if len(batch) > 1 {
-					risk = entry.repo + " / " + entry.branch + ": " + risk
+					risk = entry.target() + ": " + risk
 				}
 
 				risks = append(risks, risk)
@@ -112,11 +120,10 @@ func cleanupDeleteBatch(
 			}
 
 			return fmt.Sprintf(
-				"Removed %d / %d items; stopped at %s / %s: %v",
+				"Removed %d / %d items; stopped at %s: %v",
 				index,
 				len(batch),
-				entry.repo,
-				entry.branch,
+				entry.target(),
 				err,
 			)
 		}
