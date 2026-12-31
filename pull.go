@@ -87,7 +87,7 @@ func pullRepo(ctx context.Context, dir string, env ...string) pullResult {
 	result.detail = pullRepository(&result, run)
 
 	result.elapsed = time.Since(started)
-	if transcript.Len() == commandOutputLimit {
+	if transcript.truncated {
 		result.detail = "[output truncated]\n" + result.detail
 	}
 

@@ -365,7 +365,7 @@ func cleanupDiff(ctx context.Context, dir string, args ...string) (string, error
 	}
 
 	result := output.String()
-	if output.Len() == commandOutputLimit {
+	if output.truncated {
 		result += "\n[preview truncated]"
 	}
 

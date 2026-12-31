@@ -66,3 +66,30 @@ func TestCleanupPreviewKeepsLocalChangesWithoutMergeBase(t *testing.T) {
 		t.Errorf("expected both the committed diff error and local status: %s", preview)
 	}
 }
+
+func TestCleanupDiffTruncationBoundary(t *testing.T) {
+	repo := cleanupTestRepo(t)
+
+	for _, size := range []int{commandOutputLimit, commandOutputLimit + 1} {
+		data := []byte(strings.Repeat("x", size))
+
+		err := os.WriteFile(filepath.Join(repo, "file.txt"), data, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		blob := cleanupTestGit(t, repo, "hash-object", "-w", "file.txt")
+
+		output, err := cleanupDiff(t.Context(), repo, "cat-file", "blob", blob)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got := strings.Contains(
+			output,
+			"[preview truncated]",
+		); got != (size > commandOutputLimit) {
+			t.Errorf("%d bytes: preview truncation marker = %v", size, got)
+		}
+	}
+}

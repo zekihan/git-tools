@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -537,6 +538,35 @@ func TestPullCancelsRunningGit(t *testing.T) {
 			return
 		case <-timeout.C:
 			t.Fatal("Git did not stop")
+		}
+	}
+}
+
+func TestPullTranscriptTruncationBoundary(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixture uses a POSIX shell")
+	}
+
+	dir := t.TempDir()
+	script := "#!/bin/sh\nprintf '%*s' \"$DIAGNOSTIC_WIDTH\" '' >&2\nexit 1\n"
+
+	//nolint:gosec // The Git fixture produces a diagnostic of a known length.
+	err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("PATH", dir)
+
+	for _, size := range []int{commandOutputLimit, commandOutputLimit + 1} {
+		width := size - len("$ git remote\n") - len("\n")
+
+		result := pullRepo(t.Context(), dir, "DIAGNOSTIC_WIDTH="+strconv.Itoa(width))
+		if got := strings.Contains(
+			result.detail,
+			"[output truncated]",
+		); got != (size > commandOutputLimit) {
+			t.Errorf("%d bytes: transcript truncation marker = %v", size, got)
 		}
 	}
 }
