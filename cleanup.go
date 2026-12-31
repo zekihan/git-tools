@@ -351,10 +351,8 @@ func cleanupPreview(ctx context.Context, entry cleanupEntry) string {
 		"--",
 	)
 	if err != nil {
-		return err.Error()
-	}
-
-	if diff == "" {
+		diff = err.Error()
+	} else if diff == "" {
 		diff = "No committed changes."
 	}
 
@@ -369,8 +367,9 @@ func cleanupPreview(ctx context.Context, entry cleanupEntry) string {
 			ctx,
 			entry.path,
 			"status",
-			"--short",
+			"--porcelain",
 			"--untracked-files=all",
+			"--ignored=matching",
 		)
 		if statusErr != nil {
 			return preview + "\n\n" + statusErr.Error()
@@ -394,7 +393,7 @@ func cleanupPreview(ctx context.Context, entry cleanupEntry) string {
 				local = localErr.Error()
 			}
 
-			preview += "\n\nLocal changes (including untracked):\n" + status + "\n" + local
+			preview += "\n\nLocal changes (including untracked and ignored):\n" + status + "\n" + local
 		}
 	}
 
