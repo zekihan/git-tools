@@ -26,6 +26,11 @@ func printGlobalHelpTo(out io.Writer, flags *flag.FlagSet) {
 	fmt.Fprintln(out, "\nUse \"git-tools <command> --help\" for more information about a command.")
 }
 
+func printVersionHelpTo(out io.Writer) {
+	fmt.Fprintln(out, "Usage: git-tools version")
+	fmt.Fprintln(out, "\nPrint version information and exit. Equivalent to git-tools --version.")
+}
+
 func printPullHelp() { printPullHelpTo(os.Stdout) }
 
 func printPullHelpTo(out io.Writer) {
