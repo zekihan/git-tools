@@ -17,10 +17,14 @@ const (
 	cleanupDiffReservedRows = 4 // Heading, selected item, spacer, and line counter.
 )
 
+func cleanupNeedsResize(model *cleanupModel) bool {
+	return model.width < tuiMinWidth || model.height < tuiMinHeight
+}
+
 func renderCleanup(model *cleanupModel) string {
 	styles := newTuiStyles(!model.lightBackground)
 
-	if model.width < tuiMinWidth || model.height < tuiMinHeight {
+	if cleanupNeedsResize(model) {
 		return styles.muted.Render("Resize terminal to at least 60x16. q: quit") + "\n"
 	}
 

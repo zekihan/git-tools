@@ -170,6 +170,14 @@ func (model cleanupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return model, nil
 		}
 
+		if cleanupNeedsResize(&model) {
+			if key == "q" || key == "esc" {
+				return model, tea.Quit
+			}
+
+			return model, nil
+		}
+
 		if (model.confirm || model.forceConfirm) &&
 			(msg.Code == tea.KeyPgDown || msg.Code == tea.KeyPgUp) {
 			step := tuiScrollStep

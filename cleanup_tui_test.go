@@ -18,6 +18,7 @@ func TestCleanupV2Keys(t *testing.T) {
 		ctx:     t.Context(),
 		entries: []cleanupEntry{{branch: "one"}, {branch: "two"}},
 		preview: strings.Repeat("line\n", 20),
+		width:   tuiInitialWidth,
 		height:  tuiInitialHeight,
 	}
 	for _, key := range []tea.KeyPressMsg{{Code: tea.KeyDown}, {Code: 'j', Text: "j"}} {
@@ -158,6 +159,62 @@ func TestCleanupV2BackgroundAndResize(t *testing.T) {
 			!strings.Contains(view.Content, "Resize terminal to at least 60x16") {
 			t.Fatal("resize did not preserve the small-terminal view")
 		}
+	}
+}
+
+func TestCleanupResizePausesRemoval(t *testing.T) {
+	entry := cleanupEntry{repo: "/repos/example", branch: "topic", head: "abc123"}
+
+	for _, phase := range []string{"list", "confirm", "force"} {
+		t.Run(phase, func(t *testing.T) {
+			model := cleanupModel{
+				width: tuiInitialWidth, height: tuiInitialHeight,
+				entries: []cleanupEntry{entry}, pending: entry,
+				confirm: phase == "confirm", forceConfirm: phase == "force",
+			}
+			for _, size := range []tea.WindowSizeMsg{
+				{Width: tuiMinWidth - 1, Height: tuiMinHeight},
+				{Width: tuiMinWidth, Height: tuiMinHeight - 1},
+			} {
+				updated, _ := model.Update(size)
+
+				small := cleanupTestModel(t, updated)
+				if !strings.Contains(small.View().Content, "Resize terminal") {
+					t.Fatal("expected resize screen")
+				}
+
+				for _, key := range []rune{'d', 'b', 'y'} {
+					pressed, cmd := small.Update(tea.KeyPressMsg{Code: key, Text: string(key)})
+
+					got := cleanupTestModel(t, pressed)
+					if cmd != nil || got.busy || got.confirm != model.confirm ||
+						got.forceConfirm != model.forceConfirm {
+						t.Errorf(
+							"%dx%d: hidden cleanup responded to %q",
+							size.Width,
+							size.Height,
+							key,
+						)
+					}
+				}
+
+				_, quit := small.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
+				if quit == nil {
+					t.Error("resize screen did not honor q to quit")
+				}
+
+				updated, _ = small.Update(
+					tea.WindowSizeMsg{Width: tuiMinWidth, Height: tuiMinHeight},
+				)
+
+				restored := cleanupTestModel(t, updated)
+				if restored.confirm != model.confirm ||
+					restored.forceConfirm != model.forceConfirm ||
+					strings.Contains(restored.View().Content, "Resize terminal") {
+					t.Error("original screen did not return after resizing")
+				}
+			}
+		})
 	}
 }
 
@@ -309,7 +366,11 @@ func TestCleanupColorEnvironmentMatchesV1(t *testing.T) {
 func TestCleanupIgnoresStaleRefreshDuringConfirmation(t *testing.T) {
 	for _, phase := range []string{"confirm", "risk", "force"} {
 		t.Run(phase, func(t *testing.T) {
-			model := cleanupModel{ctx: t.Context()}
+			model := cleanupModel{
+				ctx:    t.Context(),
+				width:  tuiInitialWidth,
+				height: tuiInitialHeight,
+			}
 			updated, _ := model.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
 			model = cleanupTestModel(t, updated)
 			older := model.generation
@@ -357,7 +418,10 @@ func TestCleanupDeletionUsesConfirmedSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	model := cleanupModel{ctx: t.Context(), dir: repo, entries: entries}
+	model := cleanupModel{
+		ctx: t.Context(), dir: repo, entries: entries,
+		width: tuiInitialWidth, height: tuiInitialHeight,
+	}
 	for index, entry := range entries {
 		if entry.branch == "reviewed" {
 			model.cursor = index
@@ -401,7 +465,10 @@ func TestCleanupIgnoresPreviewFromBeforeRefresh(t *testing.T) {
 	for _, loaded := range []bool{false, true} {
 		t.Run(strconv.FormatBool(loaded), func(t *testing.T) {
 			entry := cleanupEntry{branch: "feature", head: "unchanged"}
-			model := cleanupModel{entries: []cleanupEntry{entry}, preview: "original diff"}
+			model := cleanupModel{
+				entries: []cleanupEntry{entry}, preview: "original diff",
+				width: tuiInitialWidth, height: tuiInitialHeight,
+			}
 			stale := cleanupPreviewMsg{entry: entry, text: "outdated diff"}
 			updated, _ := model.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
 
